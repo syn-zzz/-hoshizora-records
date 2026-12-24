@@ -5,7 +5,7 @@
 
 見た目を作るだけでなく、**「個人店が自分で運用できて、費用を回収できるサイト」を、要件定義から営業まで一人で通して設計すること**を目的にしました。
 
-**デモ URL**: [https://syn-zzz.github.io/hoshizora-records/](https://syn-zzz.github.io/hoshizora-records/)
+**デモ URL**: [https://syn-zzz.github.io/-hoshizora-records/](https://syn-zzz.github.io/-hoshizora-records/)
 
 ---
 
