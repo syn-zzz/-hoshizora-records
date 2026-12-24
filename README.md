@@ -4,7 +4,7 @@
 実在する店舗のリニューアル提案を想定した制作物で、  
 実際の制作プロセス（要件定義 → デザイントークン設計 → 実装 → 品質確認）を通しで体験・記録するために作りました。
 
-**デモ URL**: https://syn-zzz.github.io/hoshizora-records/
+**デモ URL**:[ https://syn-zzz.github.io/hoshizora-records/](https://syn-zzz.github.io/-hoshizora-records/)
 
 ---
 
