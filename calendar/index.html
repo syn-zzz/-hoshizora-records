@@ -153,6 +153,21 @@
           <p id="hr-temp-closed-text"></p>
         </div>
 
+        <!-- 日付カードのカルーセル（JS で生成） -->
+        <div class="hr-daystrip" id="hr-daystrip" hidden>
+          <div class="hr-daystrip__nav">
+            <button type="button" class="hr-daystrip__btn hr-daystrip__btn--icon" id="hr-daystrip-prev" aria-label="前の日">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>
+            </button>
+            <button type="button" class="hr-daystrip__btn" id="hr-daystrip-today">今日に戻る</button>
+            <button type="button" class="hr-daystrip__btn hr-daystrip__btn--icon" id="hr-daystrip-next" aria-label="次の日">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>
+            </button>
+          </div>
+          <div class="hr-daystrip__viewport" id="hr-daystrip-viewport" aria-label="日ごとの営業状況" tabindex="0"></div>
+          <p class="hr-visually-hidden" id="hr-daystrip-live" aria-live="polite"></p>
+        </div>
+
         <div class="hr-calendar-wrap" id="hr-calendar-container" aria-live="polite">
           <!-- JS で生成 -->
           <noscript>
@@ -262,11 +277,25 @@
   <script defer src="../assets/js/main.js"></script>
   <script>
     (function () {
-      /* デモ用臨時休業日 */
-      var TEMP_CLOSED_DATE = '2026-11-20';
-      var TEMP_CLOSED_LABEL = '【デモ】2026年11月20日（金）は臨時休業します。';
-
       var DAY_NAMES = ['月', '火', '水', '木', '金', '土', '日'];
+      var WD_SUN = ['日', '月', '火', '水', '木', '金', '土'];
+
+      /* デモ用臨時休業日：今日から10日以上先の、最初の営業日（いつ開いても未来の日付になる） */
+      function ymd(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      function isRegularClosed(d) { var w = d.getDay(); return w === 2 || w === 3; } /* 火・水 */
+      var TEMP_CLOSED_DATE = (function () {
+        var b = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
+        var d = new Date(b.getFullYear(), b.getMonth(), b.getDate() + 10);
+        while (isRegularClosed(d)) d.setDate(d.getDate() + 1);
+        return ymd(d);
+      })();
+      var TEMP_CLOSED_LABEL = (function () {
+        var p = TEMP_CLOSED_DATE.split('-').map(Number);
+        var d = new Date(p[0], p[1] - 1, p[2]);
+        return '【デモ】' + p[0] + '年' + p[1] + '月' + p[2] + '日（' + WD_SUN[d.getDay()] + '）は臨時休業します。';
+      })();
 
       function tokyoNow() {
         return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
@@ -376,6 +405,89 @@
       if (container) {
         container.innerHTML = buildMonth(y, m) + buildMonth(ny, nm);
       }
+
+      /* ---------- 日付カードのカルーセル ---------- */
+      (function () {
+        var wrap = document.getElementById('hr-daystrip');
+        var vp = document.getElementById('hr-daystrip-viewport');
+        var live = document.getElementById('hr-daystrip-live');
+        if (!wrap || !vp) return;
+
+        var base = tokyoNow();
+        var today = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+        var BEFORE = 14, AFTER = 60, REACH = 3; /* 表示する範囲と、左右に見せる枚数 */
+        var center = 0; /* 今日からのずれ（日） */
+        var cards = [];
+
+        function dayInfo(off) {
+          var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + off);
+          var str = ymd(d);
+          var status = 'open', label = '営業';
+          if (str === TEMP_CLOSED_DATE) { status = 'temp'; label = '臨時休業'; }
+          else if (isRegularClosed(d)) { status = 'closed'; label = '定休'; }
+          return { d: d, status: status, label: label };
+        }
+
+        for (var off = -BEFORE; off <= AFTER; off++) {
+          var info = dayInfo(off);
+          var el = document.createElement('div');
+          el.className = 'hr-daystrip__card' + (info.status !== 'open' ? ' hr-daystrip__card--closed' : '');
+          el.setAttribute('role', 'group');
+          el.setAttribute('aria-label', (info.d.getMonth() + 1) + '月' + info.d.getDate() + '日（' + WD_SUN[info.d.getDay()] + '）' + info.label + (off === 0 ? '・今日' : ''));
+          el.innerHTML =
+            (off === 0 ? '<span class="hr-daystrip__today-mark" aria-hidden="true">▼ 今日</span>' : '') +
+            '<span class="hr-daystrip__month">' + (info.d.getMonth() + 1) + '月</span>' +
+            '<span class="hr-daystrip__date">' + info.d.getDate() + '</span>' +
+            '<span class="hr-daystrip__wd">' + WD_SUN[info.d.getDay()] + '曜</span>' +
+            '<span class="hr-daystrip__status hr-daystrip__status--' + info.status + '">' + info.label + '</span>';
+          el._off = off;
+          vp.appendChild(el);
+          cards.push(el);
+        }
+
+        function layout() {
+          var gap = parseFloat(getComputedStyle(vp).getPropertyValue('--gap')) || 120;
+          cards.forEach(function (el) {
+            var k = el._off - center, a = Math.abs(k);
+            var hidden = a > REACH + 1;
+            el.style.visibility = hidden ? 'hidden' : '';
+            el.style.transform = 'translateX(' + (k * gap) + 'px) scale(' + Math.max(0.72, 1 - a * 0.08) + ')';
+            el.style.opacity = a > REACH ? '0' : String(1 - Math.max(0, a - 1) * 0.12);
+            el.style.zIndex = String(10 - a);
+            el.classList.toggle('hr-daystrip__card--center', k === 0);
+            el.setAttribute('aria-hidden', a > REACH ? 'true' : 'false');
+          });
+          var c = cards[center + BEFORE];
+          if (live && c) live.textContent = c.getAttribute('aria-label');
+        }
+
+        function go(n) {
+          center = Math.max(-BEFORE, Math.min(AFTER, n));
+          layout();
+        }
+
+        document.getElementById('hr-daystrip-prev').addEventListener('click', function () { go(center - 1); });
+        document.getElementById('hr-daystrip-next').addEventListener('click', function () { go(center + 1); });
+        document.getElementById('hr-daystrip-today').addEventListener('click', function () { go(0); });
+        vp.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowLeft') { e.preventDefault(); go(center - 1); }
+          if (e.key === 'ArrowRight') { e.preventDefault(); go(center + 1); }
+        });
+
+        /* スワイプで1日ずつ送る */
+        var sx = null;
+        vp.addEventListener('pointerdown', function (e) { sx = e.clientX; });
+        vp.addEventListener('pointerup', function (e) {
+          if (sx === null) return;
+          var dx = e.clientX - sx; sx = null;
+          if (Math.abs(dx) > 30) go(center + (dx < 0 ? 1 : -1) * Math.max(1, Math.round(Math.abs(dx) / 120)));
+        });
+        vp.addEventListener('pointercancel', function () { sx = null; });
+
+        window.addEventListener('resize', layout);
+        wrap.hidden = false;
+        layout();
+      })();
 
       /* 臨時休業お知らせバナー */
       var notice = document.getElementById('hr-temp-closed-notice');
